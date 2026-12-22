@@ -1,6 +1,6 @@
-"""Interactive demo: try the detector on eval clips or your own upload.
+"""Streamlit demo for the audio deepfake detector.
 
-Run from the repo root:  streamlit run app.py
+Run from the project root:  streamlit run app.py
 """
 import os
 import tempfile
@@ -19,9 +19,11 @@ ROOT = Path(__file__).resolve().parent
 def load_everything():
     cfg = yaml.safe_load(open(ROOT / "config.yaml"))
     detector = Detector(cfg, ROOT / "models")
-    clips = pd.read_csv(ROOT / "models" / "demo_clips.csv")
-    clips["full_path"] = clips["path"].apply(lambda p: str(ROOT / p))
-    clips = clips[clips["full_path"].apply(os.path.exists)]
+    demo_csv = ROOT / "models" / "demo_clips.csv"
+    clips = pd.read_csv(demo_csv) if demo_csv.exists() else pd.DataFrame()
+    if not clips.empty:
+        clips["full_path"] = clips["path"].apply(lambda p: str(ROOT / p))
+        clips = clips[clips["full_path"].apply(os.path.exists)]
     return cfg, detector, clips
 
 
@@ -41,18 +43,22 @@ def show_result(score, p_real, threshold):
 
 def test_clip_tab(detector, clips, eval_eer):
     kind = st.radio("Show", ["All clips", "Real (bonafide)", "Fake (spoof)"], horizontal=True)
-    pool = clips if kind == "All clips" else clips[clips["label"] == kind.split()[0].lower()]
+    pool = clips
+    if kind.startswith("Real"):
+        pool = pool[pool["label"] == "bonafide"]
+    elif kind.startswith("Fake"):
+        pool = pool[pool["label"] == "spoof"]
     if "clip" not in st.session_state or st.button("🎲 Random clip"):
-        st.session_state.clip = pool.sample(1).iloc[0]
+        st.session_state.clip = pool.sample(1).iloc[0].to_dict()
     clip = st.session_state.clip
-    truth = "REAL" if clip["label"] == "bonafide" else "FAKE"
+    truth = "REAL (bonafide)" if clip["label"] == "bonafide" else "FAKE (spoof)"
     st.audio(clip["full_path"])
-    st.caption(f"Speaker {clip['speaker']} · attack {clip['attack'] if truth == 'FAKE' else '—'}")
+    st.caption(f"Speaker {clip.get('speaker', '?')} · attack {clip.get('attack', '—') if 'FAKE' in truth else '—'}")
     if st.button("Check this clip", type="primary"):
         with st.spinner("Checking..."):
             score, p_real, _ = detector.score(clip["full_path"])
         label = show_result(score, p_real, detector.threshold)
-        if truth == label:
+        if truth.startswith(label):
             st.write(f"True answer: **{truth}** ✅ correct")
         else:
             st.write(f"True answer: **{truth}** ❌ wrong. The model makes mistakes on about "
@@ -103,12 +109,12 @@ with tab_upload:
 
 with tab_how:
     st.markdown(f"""
-    1. **Load** the clip at 16 kHz and fix it to **4 seconds** (repeat if short, trim if long).
-    2. **LFCC features:** every 10 ms, measure the frequency content with 20 filters, compress
-       to 20 numbers and add how fast they change, giving a **60 × 401** grid.
-    3. **CNN:** a lightweight network with ResNeXt-style blocks (138,082 weights) reads the grid
-       and gives one score for *real* and one for *fake*.
-    4. **Decide:** if *real minus fake* is above **{threshold:.2f}** (chosen on the dev set), the answer is REAL.
+1. **Load** the clip at 16 kHz and fix it to **4 seconds** (repeat if short, trim if long).
+2. **LFCC features:** every 10 ms, measure the frequency content with 20 filters, compress
+   to 20 numbers and add how fast they change, giving a **60 × 401** grid.
+3. **CNN:** a lightweight network with ResNeXt-style blocks (138,082 weights) reads the grid
+   and gives one score for *real* and one for *fake*.
+4. **Decide:** if *real minus fake* is above **{threshold:.2f}** (chosen on the dev set), the answer is REAL.
 
-    Model: `{detector.source}`, epoch {detector.info["epoch"]}. Approach follows Tahaoglu et al. (2025).
-    """)
+Model: `{detector.source}`, epoch {detector.info["epoch"]}. Approach follows Tahaoglu et al. (2025).
+""")
