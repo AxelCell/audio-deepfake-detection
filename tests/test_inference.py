@@ -54,3 +54,18 @@ def test_shipped_models_load_and_score(run, clip):
     _, p_real, label = detector.score(clip)
     assert label in ("REAL", "FAKE")
     assert 0.0 <= p_real <= 1.0
+
+
+
+@pytest.mark.parametrize(
+    "score,p_real,threshold,label,confidence",
+    [
+        (0.5, 0.3, 0.25, "REAL", 0.3),
+        (0.25, 0.3, 0.25, "REAL", 0.3),
+        (0.2, 0.3, 0.25, "FAKE", 0.7),
+    ],
+)
+def test_verdict_for_score(score, p_real, threshold, label, confidence):
+    from src.inference import verdict_for_score
+
+    assert verdict_for_score(score, p_real, threshold) == (label, confidence)
