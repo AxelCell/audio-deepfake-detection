@@ -17,6 +17,7 @@ results/
 checkpoints/
 *.pt
 *.npy
+features/
 
 # ---------------------------------------------------------------------------
 # Python environment and caches
@@ -34,6 +35,9 @@ __pycache__/
 # so re-include that tree explicitly.
 # ---------------------------------------------------------------------------
 !phases/**/artifacts/**
+
+# Packaged models from scripts/export_model.py: small, and free of local paths.
+!models/*.pt
 
 # Internal working documents. They live here so they are next to the work and
 # available offline, but they are not part of the published project.
