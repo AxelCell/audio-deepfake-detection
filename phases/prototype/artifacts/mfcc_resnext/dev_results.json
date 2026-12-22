@@ -1,0 +1,17 @@
+{
+  "run": "mfcc_resnext",
+  "split": "dev",
+  "clips": 24844,
+  "eer_percent": 2.465,
+  "threshold": -2.7288,
+  "per_attack_eer_percent": {
+    "A01": 2.156,
+    "A02": 0.909,
+    "A03": 1.055,
+    "A04": 4.597,
+    "A05": 1.055,
+    "A06": 2.859
+  },
+  "checkpoint_epoch": 5,
+  "checkpoint_dev_eer_percent": 2.465
+}

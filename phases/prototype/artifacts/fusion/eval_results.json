@@ -1,0 +1,27 @@
+{
+  "runs": [
+    "lfcc_resnext",
+    "mfcc_resnext"
+  ],
+  "eval_eer_percent": {
+    "lfcc_resnext": 5.576,
+    "mfcc_resnext": 10.782,
+    "fusion (mean)": 6.814,
+    "fusion (MLP)": 6.093
+  },
+  "fused_mlp_per_attack_eer_percent": {
+    "A07": 0.75,
+    "A08": 1.525,
+    "A09": 0.017,
+    "A10": 1.867,
+    "A11": 0.163,
+    "A12": 0.995,
+    "A13": 1.565,
+    "A14": 0.873,
+    "A15": 0.587,
+    "A16": 1.036,
+    "A17": 25.951,
+    "A18": 11.867,
+    "A19": 4.818
+  }
+}

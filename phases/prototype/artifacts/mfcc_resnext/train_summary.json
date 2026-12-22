@@ -1,0 +1,9 @@
+{
+  "run": "mfcc_resnext",
+  "front_end": "mfcc",
+  "best_epoch": 5,
+  "best_dev_eer_percent": 2.465,
+  "parameters": 138082,
+  "train_clips": 25380,
+  "dev_clips": 24844
+}

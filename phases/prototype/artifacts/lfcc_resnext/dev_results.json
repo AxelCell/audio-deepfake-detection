@@ -1,0 +1,17 @@
+{
+  "run": "lfcc_resnext",
+  "split": "dev",
+  "clips": 24844,
+  "eer_percent": 1.453,
+  "threshold": -1.9928,
+  "per_attack_eer_percent": {
+    "A01": 1.963,
+    "A02": 0.942,
+    "A03": 0.67,
+    "A04": 2.428,
+    "A05": 0.703,
+    "A06": 0.544
+  },
+  "checkpoint_epoch": 5,
+  "checkpoint_dev_eer_percent": 1.453
+}
