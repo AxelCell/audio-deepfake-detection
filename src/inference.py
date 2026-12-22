@@ -62,6 +62,19 @@ def _package_from_run(config, run):
                    json.loads(dev.read_text())["threshold"], eval_eer)
 
 
+
+def verdict_for_score(score, p_real, threshold):
+    """Return (label, confidence in that label).
+
+    The label compares the raw bonafide score with its threshold, which
+    need not correspond to p(real) = 50%, so a REAL verdict can have a
+    p(real) below 50%. Callers should show score and threshold too.
+    """
+    if score >= threshold:
+        return "REAL", float(p_real)
+    return "FAKE", float(1.0 - p_real)
+
+
 class Detector:
     def __init__(self, pkg, source=""):
         self.info = pkg
