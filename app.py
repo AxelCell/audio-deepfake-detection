@@ -14,7 +14,7 @@ from pathlib import Path
 import numpy as np
 import streamlit as st
 
-from src.inference import Detector
+from src.inference import Detector, verdict_for_score
 from src.protocol import load_protocol
 from src.utils import load_config
 
@@ -30,15 +30,23 @@ def load_everything():
     try:
         eval_df = load_protocol("eval", config)
     except FileNotFoundError:
-        eval_df = None      # fresh clone: no dataset, so only the upload tab works
+        eval_df = None    # fresh clone: no dataset, so only the upload tab works
     return detector, eval_df
 
 
-def show_result(label, p_real):
+def show_result(score, p_real, threshold):
+    label, confidence = verdict_for_score(score, p_real, threshold)
     if label == "REAL":
-        st.success(f"### Prediction: REAL (human speech)\nConfidence it is real: **{p_real:.1%}**")
+        st.success(f"### Prediction: REAL (human speech)\nConfidence it is real: **{confidence:.1%}**")
     else:
-        st.error(f"### Prediction: FAKE (AI-generated)\nConfidence it is real: **{p_real:.1%}**")
+        st.error(f"### Prediction: FAKE (AI-generated)\nConfidence it is fake: **{confidence:.1%}**")
+    st.caption(
+        f"p(real) = {p_real:.1%}. The verdict compares the raw score "
+        f"{score:.2f} with the dev-set threshold {threshold:.2f} "
+        f"(score >= threshold is REAL), so a REAL verdict can have "
+        f"p(real) below 50%."
+    )
+    return label
 
 
 def test_clip_tab(detector, eval_df, eval_eer):
@@ -60,14 +68,15 @@ def test_clip_tab(detector, eval_df, eval_eer):
         truth = "REAL" if clip["label"] == 0 else f"FAKE (attack {clip['system_id']})"
         st.write(f"**Clip:** `{Path(clip['path']).stem}`")
         st.audio(str(clip["path"]))
-        with st.spinner("Checking..."):
-            _, p_real, label = detector.score(clip["path"])
-        show_result(label, p_real)
-        if truth.startswith(label):
-            st.write(f"True answer: **{truth}** ✅ correct")
-        else:
-            st.write(f"True answer: **{truth}** ❌ wrong. The model makes mistakes on about "
-                     f"{eval_eer:.1f}% of clips.")
+        if st.button("Check this clip", type="primary"):
+            with st.spinner("Checking..."):
+                score, p_real, _ = detector.score(clip["path"])
+            label = show_result(score, p_real, detector.threshold)
+            if truth.startswith(label):
+                st.write(f"True answer: **{truth}** ✅ correct")
+            else:
+                st.write(f"True answer: **{truth}** ❌ wrong. The model makes mistakes on about "
+                         f"{eval_eer:.1f}% of clips.")
 
 
 detector, eval_df = load_everything()
@@ -105,8 +114,8 @@ with tab_upload:
             tmp = f.name
         try:
             with st.spinner("Checking..."):
-                _, p_real, label = detector.score(tmp)
-            show_result(label, p_real)
+                score, p_real, _ = detector.score(tmp)
+            show_result(score, p_real, detector.threshold)
         except Exception as e:
             st.error(f"Could not read this file: {e}")
         finally:
