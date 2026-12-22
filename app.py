@@ -1,8 +1,7 @@
-"""Streamlit demo for the audio deepfake detector.
+"""Interactive demo: try the detector on eval clips or your own upload.
 
-Run from the project root:  streamlit run app.py
+Run from the repo root:  streamlit run app.py
 """
-
 import os
 import tempfile
 from pathlib import Path
@@ -19,15 +18,11 @@ ROOT = Path(__file__).resolve().parent
 @st.cache_resource
 def load_everything():
     cfg = yaml.safe_load(open(ROOT / "config.yaml"))
-    detector = Detector.from_config(cfg, ROOT)
-    eval_csv = ROOT / cfg["data"]["eval_protocol"]
-    eval_df = None
-    if eval_csv.exists():
-        eval_df = pd.read_csv(eval_csv)
-        eval_df = eval_df[eval_df["path"].apply(lambda p: (ROOT / p).exists())]
-        if eval_df.empty:
-            eval_df = None
-    return detector, eval_df
+    detector = Detector(cfg, ROOT / "models")
+    clips = pd.read_csv(ROOT / "models" / "demo_clips.csv")
+    clips["full_path"] = clips["path"].apply(lambda p: str(ROOT / p))
+    clips = clips[clips["full_path"].apply(os.path.exists)]
+    return cfg, detector, clips
 
 
 def show_result(score, p_real, threshold):
@@ -44,25 +39,18 @@ def show_result(score, p_real, threshold):
     return label
 
 
-def test_clip_tab(detector, eval_df, eval_eer):
-    kinds = ["All clips", "Real (bonafide)", "Fake (spoof)"]
-    kind = st.radio("Show", kinds, horizontal=True)
-    pool = eval_df
-    if kind.startswith("Real"):
-        pool = pool[pool["label"] == "bonafide"]
-    elif kind.startswith("Fake"):
-        pool = pool[pool["label"] == "spoof"]
-
+def test_clip_tab(detector, clips, eval_eer):
+    kind = st.radio("Show", ["All clips", "Real (bonafide)", "Fake (spoof)"], horizontal=True)
+    pool = clips if kind == "All clips" else clips[clips["label"] == kind.split()[0].lower()]
     if "clip" not in st.session_state or st.button("🎲 Random clip"):
-        st.session_state.clip = pool.sample(1).iloc[0].to_dict()
+        st.session_state.clip = pool.sample(1).iloc[0]
     clip = st.session_state.clip
     truth = "REAL" if clip["label"] == "bonafide" else "FAKE"
-    attack = clip.get("attack", "-")
-    st.audio(str(ROOT / clip["path"]))
-    st.caption(f"Speaker {clip.get('speaker', '?')} · attack {attack if truth == 'FAKE' else '—'}")
+    st.audio(clip["full_path"])
+    st.caption(f"Speaker {clip['speaker']} · attack {clip['attack'] if truth == 'FAKE' else '—'}")
     if st.button("Check this clip", type="primary"):
         with st.spinner("Checking..."):
-            score, p_real, _ = detector.score(ROOT / clip["path"])
+            score, p_real, _ = detector.score(clip["full_path"])
         label = show_result(score, p_real, detector.threshold)
         if truth == label:
             st.write(f"True answer: **{truth}** ✅ correct")
@@ -71,7 +59,7 @@ def test_clip_tab(detector, eval_df, eval_eer):
                      f"{eval_eer:.1f}% of clips.")
 
 
-detector, eval_df = load_everything()
+cfg, detector, clips = load_everything()
 threshold = detector.threshold
 eval_eer = detector.info["eval_eer_percent"]
 
@@ -86,11 +74,11 @@ c3.metric("Test clips", "71,237")
 tab_test, tab_upload, tab_how = st.tabs(["Try a test clip", "Upload your own file", "How it works"])
 
 with tab_test:
-    if eval_df is None:
+    if clips.empty:
         st.info("This tab plays clips from the ASVspoof 2019 LA evaluation set, which is not on this "
                 "machine. Get it with `python scripts/download.py`, or use the upload tab.")
     else:
-        test_clip_tab(detector, eval_df, eval_eer)
+        test_clip_tab(detector, clips, eval_eer)
 
 with tab_upload:
     st.write("Upload a WAV or FLAC voice clip. The first 4 seconds are checked.")
@@ -115,12 +103,12 @@ with tab_upload:
 
 with tab_how:
     st.markdown(f"""
-1. **Load** the clip at 16 kHz and fix it to **4 seconds** (repeat if short, trim if long).
-2. **LFCC features:** every 10 ms, measure the frequency content with 20 filters, compress
-   to 20 numbers and add how fast they change, giving a **60 × 401** grid.
-3. **CNN:** a lightweight network with ResNeXt-style blocks (138,082 weights) reads the grid
-   and gives one score for *real* and one for *fake*.
-4. **Decide:** if *real minus fake* is above **{threshold:.2f}** (chosen on the dev set), the answer is REAL.
+    1. **Load** the clip at 16 kHz and fix it to **4 seconds** (repeat if short, trim if long).
+    2. **LFCC features:** every 10 ms, measure the frequency content with 20 filters, compress
+       to 20 numbers and add how fast they change, giving a **60 × 401** grid.
+    3. **CNN:** a lightweight network with ResNeXt-style blocks (138,082 weights) reads the grid
+       and gives one score for *real* and one for *fake*.
+    4. **Decide:** if *real minus fake* is above **{threshold:.2f}** (chosen on the dev set), the answer is REAL.
 
-Model: `{detector.source}`, epoch {detector.info["epoch"]}. Approach follows Tahaoglu et al. (2025).
-""")
+    Model: `{detector.source}`, epoch {detector.info["epoch"]}. Approach follows Tahaoglu et al. (2025).
+    """)
