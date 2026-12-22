@@ -1,6 +1,6 @@
 """Say whether audio clips are real or fake, using a trained model.
 
-    python scripts/predict.py path\to\clip.flac [more files ...]
+    python scripts/predict.py path/to/clip.flac [more files ...]
     python scripts/predict.py --demo              # 4 real + 4 fake eval clips, with the true answer
     python scripts/predict.py --demo --run mfcc_resnext
 
