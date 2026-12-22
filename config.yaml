@@ -11,6 +11,8 @@ paths:
   protocols: data/LA/ASVspoof2019_LA_cm_protocols
   figures: figures
   results: results
+  features: features        # cached LFCC/MFCC arrays, gitignored
+  checkpoints: checkpoints
 
 audio:
   sample_rate: 16000
@@ -31,6 +33,47 @@ features:
     # BOTH a decimal point and a signed exponent to read this as a number:
     # `1e-6` and `1.0e6` both parse as STRINGS and break things far away.
     log_offset: 1.0e-6
+  # LFCC follows the ASVspoof 2019 B02 baseline: 20 linear filters, 20
+  # coefficients, plus deltas and delta-deltas -> 60 rows.
+  lfcc:
+    n_fft: 512
+    win_length_ms: 20
+    hop_length_ms: 10
+    n_filters: 20
+    n_coeffs: 20
+    f_min: 0
+    f_max: 8000
+    deltas: true
+    log_offset: 1.0e-6
+  # Same pipeline but mel-spaced filters, so E1 can compare the two directly.
+  mfcc:
+    n_fft: 512
+    win_length_ms: 25
+    hop_length_ms: 10
+    n_filters: 40
+    n_coeffs: 20
+    f_min: 0
+    f_max: 8000
+    deltas: true
+    log_offset: 1.0e-6
+
+# Prototype model (phase 3, pulled forward): ResNeXt on cached features,
+# following Tahaoglu et al. (2025). Sized to train on a laptop CPU.
+model:
+  front_end: lfcc           # which cached feature to train on: lfcc | mfcc
+  stem_channels: 32
+  stage_channels: [32, 64, 128]
+  blocks_per_stage: [2, 2, 2]
+  cardinality: 8            # number of groups in each grouped convolution
+  dropout: 0.3
+
+train:
+  epochs: 10                # ~25 min per epoch on a laptop CPU
+  batch_size: 64
+  lr: 1.0e-3
+  weight_decay: 1.0e-4
+  class_weighted: true      # data is ~1 real : 8.8 fake
+  patience: 3              # stop after this many epochs without a better dev EER
 
 inspect:
   real_utt_id: LA_T_8970804   # frozen after the first run
