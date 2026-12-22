@@ -44,5 +44,5 @@ requests>=2.31
 # progress bar
 tqdm>=4.66
 
-# Phase 8 only — left commented so we do not install it 19 weeks early.
-# streamlit>=1.30
+# local web demo (app.py)
+streamlit>=1.30
