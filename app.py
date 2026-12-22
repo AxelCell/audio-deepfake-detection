@@ -1,68 +1,68 @@
-"""Local web demo: pick a test clip or upload a file, and the model says REAL or FAKE.
+"""Streamlit demo for the audio deepfake detector.
 
-    streamlit run app.py
-
-Uses the same model, features and dev-set threshold as scripts/predict.py.
-Works on a fresh clone with the packaged model in models/; the test-clip tab
-also needs the dataset.
+Run from the project root:  streamlit run app.py
 """
-
 import os
 import tempfile
 from pathlib import Path
 
-import numpy as np
+import pandas as pd
 import streamlit as st
+import yaml
 
-from src.inference import Detector
-from src.protocol import load_protocol
-from src.utils import load_config
+from src.inference import Detector, verdict_for_score
 
-RUN = "lfcc_resnext"
-
-st.set_page_config(page_title="Deepfake Voice Detection", page_icon="🎙️", layout="centered")
+ROOT = Path(__file__).resolve().parent
 
 
 @st.cache_resource
 def load_everything():
-    config = load_config("config.yaml")
-    detector = Detector.load(config, RUN)
-    try:
-        eval_df = load_protocol("eval", config)
-    except FileNotFoundError:
-        eval_df = None      # fresh clone: no dataset, so only the upload tab works
+    cfg = yaml.safe_load(open(ROOT / "config.yaml"))
+    detector = Detector(cfg, ROOT / "models")
+    eval_csv = ROOT / cfg["data"]["eval_protocol"]
+    eval_df = None
+    if eval_csv.exists():
+        eval_df = pd.read_csv(eval_csv)
+        eval_df = eval_df[eval_df["path"].apply(lambda p: (ROOT / p).exists())]
+        if eval_df.empty:
+            eval_df = None
     return detector, eval_df
 
 
-def show_result(label, p_real):
-    if label == "REAL":
-        st.success(f"### Prediction: REAL (human speech)\nConfidence it is real: **{p_real:.1%}**")
-    else:
-        st.error(f"### Prediction: FAKE (AI-generated)\nConfidence it is real: **{p_real:.1%}**")
+def show_result(score, p_real, threshold):
+    label, confidence = verdict_for_score(score, p_real, threshold)
+    icon = "✅" if label == "REAL" else "🚨"
+    st.subheader(f"{icon} Prediction: {label}")
+    st.metric(f"Confidence it is {label.lower()}", f"{confidence:.1%}")
+    st.caption(
+        f"p(real) = {p_real:.1%}. The verdict compares the raw score "
+        f"{score:.2f} with the dev-set threshold {threshold:.2f} "
+        f"(score >= threshold is REAL), so a REAL verdict can have "
+        f"p(real) below 50%."
+    )
+    return label
 
 
 def test_clip_tab(detector, eval_df, eval_eer):
-    st.write("Clips from the **evaluation set**, which the model never saw during training. "
-             "Pick one and compare the prediction with the true answer.")
-    b1, b2, b3 = st.columns(3)
-    pick = None
-    if b1.button("Random REAL clip", use_container_width=True):
-        pick = 0
-    if b2.button("Random FAKE clip", use_container_width=True):
-        pick = 1
-    if b3.button("Random any clip", use_container_width=True):
-        pick = int(np.random.randint(2))
-    if pick is not None:
-        rows = eval_df[eval_df.label == pick]
-        st.session_state.clip = rows.iloc[np.random.randint(len(rows))].to_dict()
-    clip = st.session_state.get("clip")
-    if clip:
-        truth = "REAL" if clip["label"] == 0 else f"FAKE (attack {clip['system_id']})"
-        st.write(f"**Clip:** `{Path(clip['path']).stem}`")
-        st.audio(str(clip["path"]))
+    kinds = ["All clips", "Real (bonafide)", "Fake (spoof)"]
+    kind = st.radio("Show", kinds, horizontal=True)
+    pool = eval_df
+    if kind.startswith("Real"):
+        pool = pool[pool["label"] == "bonafide"]
+    elif kind.startswith("Fake"):
+        pool = pool[pool["label"] == "spoof"]
+
+    if "clip" not in st.session_state or st.button("🎲 Random clip"):
+        st.session_state.clip = pool.sample(1).iloc[0].to_dict()
+    clip = st.session_state.clip
+    truth = "REAL (bonafide)" if clip["label"] == "bonafide" else "FAKE (spoof)"
+    attack = clip.get("attack", "-")
+    st.audio(str(ROOT / clip["path"]))
+    st.caption(f"Speaker {clip.get('speaker', '?')} · attack {attack if 'FAKE' in truth else '—'}")
+    if st.button("Check this clip", type="primary"):
         with st.spinner("Checking..."):
-            _, p_real, label = detector.score(clip["path"])
-        show_result(label, p_real)
+            score, p_real, _ = detector.score(clip["path"])
+        label = show_result(score, p_real, detector.threshold)
         if truth.startswith(label):
             st.write(f"True answer: **{truth}** ✅ correct")
         else:
@@ -105,8 +105,8 @@ with tab_upload:
             tmp = f.name
         try:
             with st.spinner("Checking..."):
-                _, p_real, label = detector.score(tmp)
-            show_result(label, p_real)
+                score, p_real, _ = detector.score(tmp)
+            show_result(score, p_real, detector.threshold)
         except Exception as e:
             st.error(f"Could not read this file: {e}")
         finally:
