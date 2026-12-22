@@ -99,3 +99,16 @@ class Detector:
         score = bonafide_score(logits).item()
         p_real = torch.softmax(logits, dim=1)[0, 0].item()
         return score, p_real, ("REAL" if score >= self.threshold else "FAKE")
+
+
+
+def verdict_for_score(score, p_real, threshold):
+    """Return (label, confidence in that label).
+
+    The label compares the raw bonafide score with its threshold, which
+    need not correspond to p(real) = 50%, so a REAL verdict can have a
+    p(real) below 50%. Callers should show score and threshold too.
+    """
+    if score >= threshold:
+        return "REAL", float(p_real)
+    return "FAKE", float(1.0 - p_real)
