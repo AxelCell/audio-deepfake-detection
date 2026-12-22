@@ -60,6 +60,7 @@ def test_shipped_models_load_and_score(run, clip):
 @pytest.mark.parametrize(
     "score,p_real,threshold,label,confidence",
     [
+
         (0.5, 0.3, 0.25, "REAL", 0.3),
         (0.25, 0.3, 0.25, "REAL", 0.3),
         (0.2, 0.3, 0.25, "FAKE", 0.7),
